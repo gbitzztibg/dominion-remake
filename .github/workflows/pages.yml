@@ -7,6 +7,9 @@ permissions:
   contents: read
   pages: write
   id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,17 +18,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/*.test.mjs
-      - run: |
+      - name: Extract game archive
+        run: |
+          mkdir extracted
+          unzip -q dominion-github-ready.zip -d extracted
+          root=$(find extracted -type f -path '*/client/index.html' -print -quit)
+          test -n "$root"
+          root=$(dirname "$(dirname "$root")")
+          echo "GAME_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Run automated tests
+        run: |
+          cd "$GAME_ROOT"
+          node --test tests/*.test.mjs
+      - name: Prepare website
+        run: |
           mkdir site
-          cp -r client simulation assets dashboard site/
+          cp -r "$GAME_ROOT"/client "$GAME_ROOT"/simulation "$GAME_ROOT"/assets "$GAME_ROOT"/dashboard site/
           cp index.html site/
+          test -f site/client/index.html
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/deploy-pages@v4
+        id: deployment
