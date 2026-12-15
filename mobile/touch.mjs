@@ -29,4 +29,4 @@ canvas.addEventListener('pointerdown',e=>{if(!intercept(e)||active)return;active
 canvas.addEventListener('pointermove',e=>{if(!intercept(e)||active?.id!==e.pointerId)return;if(active.mode==='pan'){let dx=e.clientX-active.x,dy=e.clientY-active.y;while(Math.abs(dx)>=24){arrow(dx>0?'ArrowLeft':'ArrowRight');active.x+=Math.sign(dx)*24;dx=e.clientX-active.x}while(Math.abs(dy)>=24){arrow(dy>0?'ArrowUp':'ArrowDown');active.y+=Math.sign(dy)*24;dy=e.clientY-active.y}}else if(active.mode==='select'||active.mode==='place')mouse('pointermove',e)},true);
 canvas.addEventListener('pointerup',e=>{if(!intercept(e)||active?.id!==e.pointerId)return;const m=active.mode;active=null;if(m==='move')mouse('contextmenu',e);else if(m==='select'||m==='place'){mouse('pointermove',e);mouse('pointerup',e)}},true);
 canvas.addEventListener('pointercancel',e=>{if(!intercept(e)||active?.id!==e.pointerId)return;active=null; // clear the desktop drag without issuing a battlefield command
-canvas.dispatchEvent(new MouseEvent('pointerup',{button:1}));},true);
+canvas.dispatchEvent(new Event('touch-order-cancel'));},true);
