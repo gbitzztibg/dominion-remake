@@ -53,6 +53,21 @@ jobs:
           mkdir site
           cp -r "$GAME_ROOT"/client "$GAME_ROOT"/simulation "$GAME_ROOT"/assets "$GAME_ROOT"/dashboard site/
           cp index.html site/
+          cp mobile/navigation.mjs site/navigation.mjs
+          node --check site/navigation.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for name in ('client','dashboard'):
+              p = Path('site') / name / 'index.html'
+              s = p.read_text()
+              tag = '<script type="module" src="../navigation.mjs"></script>'
+              if re.search(r'</body\s*>', s, re.I):
+                  s = re.sub(r'</body\s*>', tag + '</body>', s, count=1, flags=re.I)
+              else:
+                  s += tag
+              p.write_text(s)
+          PY
           test -f site/client/index.html
       - name: Install mobile browser test dependencies
         run: |
