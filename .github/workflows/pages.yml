@@ -21,7 +21,7 @@ jobs:
       - name: Extract game archive
         run: |
           mkdir extracted
-          unzip -q dominion-ui-campaign-r2.zip -d extracted
+          unzip -q dominion-controls-r3.zip -d extracted
           root=$(find extracted -type f -path '*/client/index.html' -print -quit)
           test -n "$root"
           root=$(dirname "$(dirname "$root")")
@@ -56,8 +56,8 @@ jobs:
               s = s.replace('"' + asset + '"', '"' + asset + '?v=' + version + '"')
           p.write_text(s)
           p = Path('site/dashboard/index.html')
-          s = p.read_text().replace('Build 0.0.3','UI & Campaign Revision 2')
-          s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '52 regression tests and HUD checks are required before publication.')
+          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3')
+          s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '55 regression tests and HUD checks are required before publication.')
           s = s.replace('<script type="module" src="../mobile/navigation.mjs"></script>', '<script type="module" src="../navigation.mjs?v=' + version + '"></script>')
           s = s.replace("<a href='../client/'>Launch game</a>", '')
           s += '<small>Build ' + version + '</small>'
@@ -79,6 +79,44 @@ jobs:
           /tmp/hud-venv/bin/python -m playwright install chromium
           sed 's@executable_path=\x27/usr/bin/chromium\x27,@@' "$GAME_ROOT/tests/hud-browser.py" > /tmp/hud-browser.py
           /tmp/hud-venv/bin/python /tmp/hud-browser.py
+          /tmp/hud-venv/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+              for touch in (False,True):
+                  page=b.new_page(viewport={'width':891,'height':411},has_touch=touch)
+                  page.goto('http://127.0.0.1:8765/client/index.html')
+                  page.wait_for_function('typeof window.fieldTap === "function"')
+                  field=page.locator('#field')
+                  rect=field.bounding_box()
+                  def xy(x,y): return (rect['x']+x*rect['width']/960,rect['y']+y*rect['height']/640)
+                  def tap(x,y):
+                      a,c=xy(x,y)
+                      if touch: page.touchscreen.tap(a,c)
+                      else: page.mouse.click(a,c)
+                  tap(180,390)
+                  assert page.evaluate('window.selection().includes(20)')
+                  tap(300,390)
+                  assert page.evaluate('!!battle().units.find(u=>u.id===20).goal')
+                  page.evaluate("battle().queue={type:'main',left:0}; window.resumePlacement()")
+                  tap(900,100)
+                  assert page.evaluate("placementMessage().includes('placement suspended')")
+                  tap(210,390)
+                  assert page.evaluate('window.selection().length===1 && !!battle().queue')
+                  if touch:
+                      cdp=page.context.new_cdp_session(page)
+                      x,y=xy(500,200)
+                      cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                      page.wait_for_timeout(650)
+                      cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                  else:
+                      page.mouse.click(*xy(500,200),button='right')
+                  assert page.locator('aside').is_visible()
+                  page.locator('#close').click()
+                  print('Unified controls and placement recovery PASS', 'touch' if touch else 'mouse',flush=True)
+                  page.close()
+              b.close()
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
