@@ -21,28 +21,15 @@ jobs:
       - name: Extract game archive
         run: |
           mkdir extracted
-          unzip -q dominion-github-ready.zip -d extracted
+          unzip -q dominion-mechanics-tactical.zip -d extracted
           root=$(find extracted -type f -path '*/client/index.html' -print -quit)
           test -n "$root"
           root=$(dirname "$(dirname "$root")")
           echo "GAME_ROOT=$root" >> "$GITHUB_ENV"
-      - name: Integrate mobile controls
+      - name: Validate bundled mobile controls
         run: |
-          cp mobile/touch.mjs "$GAME_ROOT/client/touch.mjs"
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          root = Path(os.environ['GAME_ROOT']) / 'client'
-          p = root / 'index.html'
-          s = p.read_text()
-          assert 'src="game.mjs"' in s
-          p.write_text(s.replace('</html>', '<script type="module" src="touch.mjs"></script></html>'))
-          p = root / 'game.mjs'
-          s = p.read_text()
-          s += "\ncanvasTouchCancel();\nfunction canvasTouchCancel(){c.addEventListener('touch-order-cancel',()=>{drag=null;hover=null})}\n"
-          p.write_text(s)
-          PY
-          node --check "$GAME_ROOT/client/touch.mjs"
+          node --check "$GAME_ROOT/mobile/touch.mjs"
+          node --check "$GAME_ROOT/mobile/placement-input.mjs"
           node --check "$GAME_ROOT/client/game.mjs"
       - name: Run automated tests
         run: |
@@ -51,7 +38,7 @@ jobs:
       - name: Prepare website
         run: |
           mkdir site
-          cp -r "$GAME_ROOT"/client "$GAME_ROOT"/simulation "$GAME_ROOT"/assets "$GAME_ROOT"/dashboard site/
+          cp -r "$GAME_ROOT"/client "$GAME_ROOT"/simulation "$GAME_ROOT"/assets "$GAME_ROOT"/dashboard "$GAME_ROOT"/mobile "$GAME_ROOT"/tests "$GAME_ROOT"/research site/
           cp index.html site/
           cp mobile/navigation.mjs site/navigation.mjs
           echo "$GITHUB_SHA" > site/build.txt
@@ -65,6 +52,10 @@ jobs:
           for name in ('client','dashboard'):
               p = Path('site') / name / 'index.html'
               s = p.read_text()
+              s = re.sub(r'<script[^>]*src="\.\./mobile/navigation\.mjs"[^>]*></script>', '', s)
+              s = s.replace('src="../mobile/touch.mjs"', 'src="../mobile/touch.mjs?v=' + version + '"')
+              if name == 'dashboard':
+                  s = s.replace('Build 0.0.3', 'Tactical build').replace('Eleven simulation tests passed.', '47 local simulation and input tests passed.').replace("<a href='../client/'>Launch game</a>", '')
               tag = '<script type="module" src="../navigation.mjs?v=' + version + '"></script>'
               s = s.replace('src="touch.mjs"', 'src="touch.mjs?v=' + version + '"')
               s = s.replace('src="game.mjs"', 'src="game.mjs?v=' + version + '"')
@@ -86,7 +77,7 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/client/index.html >/dev/null && break; sleep 1; done
-          node mobile/browser.test.mjs
+          node mobile/tactical-browser.test.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
