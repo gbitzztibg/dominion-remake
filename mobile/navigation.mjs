@@ -11,5 +11,5 @@ button.onclick=async()=>{try{if(current()){const exit=document.exitFullscreen||d
 document.addEventListener('fullscreenchange',sync);document.addEventListener('webkitfullscreenchange',sync);sync();
 bar.append(button);
 const inDashboard=location.pathname.includes('/dashboard/');
-const link=document.createElement('a');link.href=inDashboard?'../client/index.html':'../dashboard/index.html';link.textContent=inDashboard?'Launch game':'Development dashboard';link.style.cssText='color:#b7ff8c;padding:12px;display:inline-block';
+const link=document.createElement('a');link.href=inDashboard?'../client/index.html':'../dashboard/index.html';link.textContent=inDashboard?'Launch game':'Development dashboard';link.style.cssText='color:#fff;background:#386a39;border:1px solid #8cbe80;border-radius:6px;padding:12px 20px;display:inline-block;font-weight:bold;text-decoration:none';link.href+='?v='+encodeURIComponent(new URL(import.meta.url).searchParams.get('v')||'latest');
 bar.append(link,status);document.body.prepend(bar);
