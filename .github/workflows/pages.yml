@@ -52,6 +52,20 @@ jobs:
            p=root/f'tests/{name}.test.mjs';s=p.read_text();p.write_text(s.replace('preparation(s),60','preparation(s),120').replace('before 60 seconds','before 120 seconds').replace('step(s,59)','step(s,119)').replace('s.time=60','s.time=120').replace('s.time=61','s.time=121'))
           with (root/'tests/mission.test.mjs').open('a') as f:f.write("\ntest('all ten missions have 120 seconds of preparation',()=>{for(let i=1;i<=10;i++){const s=create(i);assert.equal(preparation(s),120);s.time=60;assert.equal(preparation(s),60);s.time=105;assert.equal(preparation(s),15);s.time=120;assert.equal(preparation(s),0)}});\n")
           PY
+      - name: Apply approved R3.3 construction input update
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          root=Path(os.environ['GAME_ROOT'])
+          def edit(path,old,new):
+           p=root/path;s=p.read_text();assert old in s,(path,old);p.write_text(s.replace(old,new))
+          edit('client/game.mjs','window.resumePlacement=()=>{if(s.queue){placing=true;', 'window.clearTroopSelection=()=>{selected=[];specialMode=false;drag=null};\nwindow.resumePlacement=()=>{if(s.queue){window.clearTroopSelection();placing=true;')
+          edit('client/game.mjs','b.onclick=()=>{placementMessage="";if(build(s,k))placing=true;', 'b.onclick=()=>{window.clearTroopSelection();placementMessage="";if(build(s,k))placing=true;')
+          edit('client/hud.mjs',"panel.hidden=false;$('paneltitle').textContent=name;", "if(name==='Build')window.clearTroopSelection();panel.hidden=false;$('paneltitle').textContent=name;")
+          edit('client/input-policy.mjs',"if(ready&&placing)return valid?'place':'reject';return selected?", "if(placing)return ready?(valid?'place':'reject'):'none';return selected?")
+          with (root/'tests/input-policy.test.mjs').open('a') as f:f.write("\ntest('construction in progress never issues troop movement even with stale selection',()=>{assert.equal(tapAction({friendly:null,ready:false,placing:true,valid:true,selected:1}),'none')});\n")
+          PY
       - name: Validate bundled mobile controls
         run: |
           node --check "$GAME_ROOT/mobile/touch.mjs"
@@ -84,8 +98,8 @@ jobs:
               s = s.replace('"' + asset + '"', '"' + asset + '?v=' + version + '"')
           p.write_text(s)
           p = Path('site/dashboard/index.html')
-          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3.2')
-          s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '56 regression tests and HUD checks are required before publication.')
+          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3.3')
+          s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '57 regression tests and HUD checks are required before publication.')
           s = s.replace('<script type="module" src="../mobile/navigation.mjs"></script>', '<script type="module" src="../navigation.mjs?v=' + version + '"></script>')
           s = s.replace("<a href='../client/'>Launch game</a>", '')
           s += '<small>Build ' + version + '</small>'
@@ -166,6 +180,41 @@ jobs:
                   page.wait_for_function("document.querySelector('#prep-value').textContent==='BATTLE COMMENCED'")
                   assert page.evaluate("getComputedStyle(document.querySelector('#prep-clock')).pointerEvents==='none'")
                   print('Preparation timer PASS',w,h,flush=True)
+                  page.close()
+              b.close()
+          PY
+
+          /tmp/hud-venv/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+              for touch in (False,True):
+                  page=b.new_page(viewport={'width':891,'height':411},has_touch=touch)
+                  page.goto('http://127.0.0.1:8765/client/index.html')
+                  page.wait_for_function('typeof window.clearTroopSelection==="function"')
+                  rect=page.locator('#field').bounding_box()
+                  def tap(x,y):
+                      a,c=rect['x']+x*rect['width']/960,rect['y']+y*rect['height']/640
+                      if touch: page.touchscreen.tap(a,c)
+                      else: page.mouse.click(a,c)
+                  tap(180,390)
+                  assert page.evaluate('selection().includes(20)')
+                  page.get_by_role('button',name='Actions',exact=True).click()
+                  page.get_by_role('button',name='Build',exact=True).click()
+                  assert page.evaluate('selection().length===0')
+                  page.locator('#close').click()
+                  before=page.evaluate('JSON.stringify(battle().units.find(u=>u.id===20).goal??null)')
+                  tap(300,390)
+                  assert page.evaluate('JSON.stringify(battle().units.find(u=>u.id===20).goal??null)')==before
+                  tap(180,390)
+                  assert page.evaluate('selection().includes(20)')
+                  page.evaluate("battle().queue={type:'main',left:0}; resumePlacement()")
+                  assert page.evaluate('selection().length===0')
+                  tap(900,100)
+                  assert page.evaluate("placementMessage().includes('placement suspended')")
+                  tap(210,390)
+                  assert page.evaluate('selection().length===1 && !!battle().queue')
+                  print('Construction deselection PASS', 'touch' if touch else 'mouse',flush=True)
                   page.close()
               b.close()
           PY
