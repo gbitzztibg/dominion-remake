@@ -17,14 +17,14 @@ try {
   await tap(420,400);
   await page.waitForFunction(()=>battle().units[0].goal?.x>400);
   await page.getByRole('button',{name:'Pan Right',exact:true}).tap();
+  await page.getByRole('button',{name:'Pan Left',exact:true}).tap();
   await page.getByRole('button',{name:'Select',exact:true}).tap();
-  await tap(175,390);
   await page.getByRole('button',{name:'Train infantry',exact:false}).tap();
   await page.waitForFunction(()=>!!battle().recruit);
   await page.getByRole('button',{name:/^link —/}).tap();
   await page.waitForFunction(()=>battle().queue?.left===0);
   await page.getByRole('button',{name:'Place building',exact:true}).tap();
-  await tap(365,310);
+  await tap(310,140);
   await page.waitForFunction(()=>battle().buildings.length===6);
   assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');
