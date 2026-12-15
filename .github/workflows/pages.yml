@@ -50,13 +50,15 @@ jobs:
           version = os.environ['GITHUB_SHA'][:12]
           root = Path('site/index.html')
           root.write_text(root.read_text().replace('dashboard/index.html', 'dashboard/index.html?v=' + version))
+          css = Path('site/client/hud.css')
+          css.write_text(css.read_text() + '\n/* R3.1: communications text is transparent to battlefield input. */\n#events, #events * { pointer-events: none; }\n#events button, #events button * { pointer-events: auto; }\n')
           p = Path('site/client/index.html')
           s = p.read_text()
           for asset in ('game.mjs','hud.mjs','hud.css','../mobile/touch.mjs'):
               s = s.replace('"' + asset + '"', '"' + asset + '?v=' + version + '"')
           p.write_text(s)
           p = Path('site/dashboard/index.html')
-          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3')
+          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3.1')
           s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '55 regression tests and HUD checks are required before publication.')
           s = s.replace('<script type="module" src="../mobile/navigation.mjs"></script>', '<script type="module" src="../navigation.mjs?v=' + version + '"></script>')
           s = s.replace("<a href='../client/'>Launch game</a>", '')
