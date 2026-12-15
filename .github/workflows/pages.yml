@@ -54,6 +54,17 @@ jobs:
           cp -r "$GAME_ROOT"/client "$GAME_ROOT"/simulation "$GAME_ROOT"/assets "$GAME_ROOT"/dashboard site/
           cp index.html site/
           test -f site/client/index.html
+      - name: Install mobile browser test dependencies
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run mobile browser interaction tests
+        run: |
+          python3 -m http.server 8765 --directory site > /tmp/dominion-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/client/index.html >/dev/null && break; sleep 1; done
+          node mobile/browser.test.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
