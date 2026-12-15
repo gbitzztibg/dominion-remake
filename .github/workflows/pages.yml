@@ -54,14 +54,21 @@ jobs:
           cp -r "$GAME_ROOT"/client "$GAME_ROOT"/simulation "$GAME_ROOT"/assets "$GAME_ROOT"/dashboard site/
           cp index.html site/
           cp mobile/navigation.mjs site/navigation.mjs
+          echo "$GITHUB_SHA" > site/build.txt
           node --check site/navigation.mjs
           python3 - <<'PY'
           from pathlib import Path
-          import re
+          import re, os
+          version = os.environ['GITHUB_SHA'][:12]
+          root = Path('site/index.html')
+          root.write_text(root.read_text().replace('dashboard/index.html', 'dashboard/index.html?v=' + version))
           for name in ('client','dashboard'):
               p = Path('site') / name / 'index.html'
               s = p.read_text()
-              tag = '<script type="module" src="../navigation.mjs"></script>'
+              tag = '<script type="module" src="../navigation.mjs?v=' + version + '"></script>'
+              s = s.replace('src="touch.mjs"', 'src="touch.mjs?v=' + version + '"')
+              s = s.replace('src="game.mjs"', 'src="game.mjs?v=' + version + '"')
+              tag += '<small style="display:block;padding:8px">Build ' + version + '</small>'
               if re.search(r'</body\s*>', s, re.I):
                   s = re.sub(r'</body\s*>', tag + '</body>', s, count=1, flags=re.I)
               else:
