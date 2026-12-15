@@ -7,7 +7,7 @@ try {
   const page=await context.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:8765/');
-  await page.waitForURL('**/dashboard/index.html');
+  await page.waitForURL(/\/dashboard\/index\.html(?:\?.*)?$/);
   const nav=page.getByRole('navigation',{name:'Game navigation'});
   await nav.getByRole('button',{name:'Fullscreen',exact:true}).waitFor();
   await nav.getByRole('button',{name:'Fullscreen',exact:true}).tap();
@@ -15,7 +15,7 @@ try {
   await nav.getByRole('button',{name:'Exit fullscreen',exact:true}).tap();
   await page.waitForFunction(()=>!document.fullscreenElement);
   await nav.getByRole('link',{name:'Launch game',exact:true}).tap();
-  await page.waitForURL('**/client/index.html');
+  await page.waitForURL(/\/client\/index\.html(?:\?.*)?$/);
   await nav.getByRole('button',{name:'Fullscreen',exact:true}).tap();
   await page.waitForFunction(()=>!!document.fullscreenElement);
   await nav.getByRole('button',{name:'Exit fullscreen',exact:true}).tap();
@@ -42,7 +42,7 @@ try {
   assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');
   await nav.getByRole('link',{name:'Development dashboard',exact:true}).tap();
-  await page.waitForURL('**/dashboard/index.html');
+  await page.waitForURL(/\/dashboard\/index\.html(?:\?.*)?$/);
   assert.deepEqual(errors,[]);
   console.log(profile+': dashboard startup, fullscreen entry/exit and return navigation passed');
   await context.close();
