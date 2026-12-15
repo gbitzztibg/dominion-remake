@@ -21,7 +21,7 @@ jobs:
       - name: Extract game archive
         run: |
           mkdir extracted
-          unzip -q dominion-mechanics-tactical.zip -d extracted
+          unzip -q dominion-ui-campaign-r2.zip -d extracted
           root=$(find extracted -type f -path '*/client/index.html' -print -quit)
           test -n "$root"
           root=$(dirname "$(dirname "$root")")
@@ -31,6 +31,7 @@ jobs:
           node --check "$GAME_ROOT/mobile/touch.mjs"
           node --check "$GAME_ROOT/mobile/placement-input.mjs"
           node --check "$GAME_ROOT/client/game.mjs"
+          node --check "$GAME_ROOT/client/hud.mjs"
       - name: Run automated tests
         run: |
           cd "$GAME_ROOT"
@@ -49,22 +50,18 @@ jobs:
           version = os.environ['GITHUB_SHA'][:12]
           root = Path('site/index.html')
           root.write_text(root.read_text().replace('dashboard/index.html', 'dashboard/index.html?v=' + version))
-          for name in ('client','dashboard'):
-              p = Path('site') / name / 'index.html'
-              s = p.read_text()
-              s = re.sub(r'<script[^>]*src="\.\./mobile/navigation\.mjs"[^>]*></script>', '', s)
-              s = s.replace('src="../mobile/touch.mjs"', 'src="../mobile/touch.mjs?v=' + version + '"')
-              if name == 'dashboard':
-                  s = s.replace('Build 0.0.3', 'Tactical build').replace('Eleven simulation tests passed.', '47 local simulation and input tests passed.').replace("<a href='../client/'>Launch game</a>", '')
-              tag = '<script type="module" src="../navigation.mjs?v=' + version + '"></script>'
-              s = s.replace('src="touch.mjs"', 'src="touch.mjs?v=' + version + '"')
-              s = s.replace('src="game.mjs"', 'src="game.mjs?v=' + version + '"')
-              tag += '<small style="display:block;padding:8px">Build ' + version + '</small>'
-              if re.search(r'</body\s*>', s, re.I):
-                  s = re.sub(r'</body\s*>', tag + '</body>', s, count=1, flags=re.I)
-              else:
-                  s += tag
-              p.write_text(s)
+          p = Path('site/client/index.html')
+          s = p.read_text()
+          for asset in ('game.mjs','hud.mjs','hud.css','../mobile/touch.mjs'):
+              s = s.replace('"' + asset + '"', '"' + asset + '?v=' + version + '"')
+          p.write_text(s)
+          p = Path('site/dashboard/index.html')
+          s = p.read_text().replace('Build 0.0.3','UI & Campaign Revision 2')
+          s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '52 regression tests and HUD checks are required before publication.')
+          s = s.replace('<script type="module" src="../mobile/navigation.mjs"></script>', '<script type="module" src="../navigation.mjs?v=' + version + '"></script>')
+          s = s.replace("<a href='../client/'>Launch game</a>", '')
+          s += '<small>Build ' + version + '</small>'
+          p.write_text(s)
           PY
           test -f site/client/index.html
       - name: Install mobile browser test dependencies
@@ -77,7 +74,11 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/client/index.html >/dev/null && break; sleep 1; done
-          node mobile/tactical-browser.test.mjs
+          python3 -m venv /tmp/hud-venv
+          /tmp/hud-venv/bin/pip install playwright==1.56.0
+          /tmp/hud-venv/bin/python -m playwright install chromium
+          sed 's@executable_path=\x27/usr/bin/chromium\x27,@@' "$GAME_ROOT/tests/hud-browser.py" > /tmp/hud-browser.py
+          /tmp/hud-venv/bin/python /tmp/hud-browser.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
