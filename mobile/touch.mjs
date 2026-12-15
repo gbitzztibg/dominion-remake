@@ -4,7 +4,7 @@ const style=document.createElement('style');
 style.textContent=`
 #touch-controls{display:none}
 @media (pointer:coarse),(max-width:760px){
-body{font-size:14px} header,footer{padding:8px} main{display:flex;flex-direction:column}
+body{font-size:14px} header,footer{padding:8px} main{display:flex;flex-direction:column;min-width:0}
 canvas{width:100%;height:auto;max-height:none;object-fit:fill;touch-action:none;display:block}
 aside{box-sizing:border-box;width:100%;padding:8px} #buttons{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 button{min-height:44px;margin:4px 0} #touch-controls{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#29343a}
