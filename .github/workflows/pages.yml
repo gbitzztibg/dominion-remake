@@ -26,6 +26,24 @@ jobs:
           test -n "$root"
           root=$(dirname "$(dirname "$root")")
           echo "GAME_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Integrate mobile controls
+        run: |
+          cp mobile/touch.mjs "$GAME_ROOT/client/touch.mjs"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ['GAME_ROOT']) / 'client'
+          p = root / 'index.html'
+          s = p.read_text()
+          assert 'src="game.mjs"' in s
+          p.write_text(s.replace('</html>', '<script type="module" src="touch.mjs"></script></html>'))
+          p = root / 'game.mjs'
+          s = p.read_text()
+          s += "\ncanvasTouchCancel();\nfunction canvasTouchCancel(){c.addEventListener('touch-order-cancel',()=>{drag=null;hover=null})}\n"
+          p.write_text(s)
+          PY
+          node --check "$GAME_ROOT/client/touch.mjs"
+          node --check "$GAME_ROOT/client/game.mjs"
       - name: Run automated tests
         run: |
           cd "$GAME_ROOT"
