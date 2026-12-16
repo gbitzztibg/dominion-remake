@@ -66,6 +66,28 @@ jobs:
           edit('client/input-policy.mjs',"if(ready&&placing)return valid?'place':'reject';return selected?", "if(placing)return ready?(valid?'place':'reject'):'none';return selected?")
           with (root/'tests/input-policy.test.mjs').open('a') as f:f.write("\ntest('construction in progress never issues troop movement even with stale selection',()=>{assert.equal(tapAction({friendly:null,ready:false,placing:true,valid:true,selected:1}),'none')});\n")
           PY
+      - name: Apply R3.4 construction preview
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          root=Path(os.environ['GAME_ROOT'])
+          def edit(path,old,new):
+           p=root/path;s=p.read_text();assert old in s,(path,old);p.write_text(s.replace(old,new))
+          p=root/'simulation/battle.mjs'
+          s=p.read_text();s='\n'.join(l for l in s.split('\n') if "return 'Scout this location first.'" not in l and "return 'Place Main Plant near a scout.'" not in l);p.write_text(s)
+          edit('client/game.mjs','let placing=false','let preview=null,placing=false')
+          edit('client/game.mjs','window.clearTroopSelection=()=>{','window.clearTroopSelection=()=>{preview=null;')
+          edit('client/game.mjs','window.suspendPlacement=()=>{','window.suspendPlacement=()=>{preview=null;')
+          edit('client/game.mjs','const reason=s.queue?.left===0?', "if(placing&&s.queue?.left===0&&!friendly){preview=p;placementMessage=placementReason(s,p.x,p.y)||'Confirm or cancel placement.';return}const reason=s.queue?.left===0?")
+          edit('client/game.mjs','if(placing&&s.queue?.left===0&&hover){const b={id:-1,type:s.queue.type,x:hover.x,y:hover.y,hp:1};','if(placing&&s.queue?.left===0&&(preview||hover)){const q=preview||hover,b={id:-1,type:s.queue.type,x:q.x,y:q.y,hp:1};')
+          edit('client/game.mjs',"g.strokeRect(b.x-27,b.y-27,54,54)","g.save();g.globalAlpha=.55;const im=sprites[b.type];if(im?.complete&&im.naturalWidth)g.drawImage(im,b.x-38,b.y-66,76,76);else{g.fillStyle=valid?'#a8ff88':'#ff7766';g.fillRect(b.x-27,b.y-27,54,54);g.fillStyle='white';g.fillText(b.type,b.x-22,b.y)}g.restore();g.strokeRect(b.x-27,b.y-27,54,54)")
+          edit('client/game.mjs',"g.restore();$('stats')","g.restore();const controls=$('placement-confirm');controls.hidden=!(placing&&s.queue?.left===0&&preview);if(!controls.hidden){$('approve-placement').disabled=!!placementReason(s,preview.x,preview.y);$('placement-reason').textContent=placementReason(s,preview.x,preview.y)||'Valid placement';} $('stats')")
+          edit('client/game.mjs','setInterval(()=>step(s,.05),50);draw();',"""$('approve-placement').onclick=()=>{if(placing&&preview&&place(s,preview.x,preview.y)){preview=null;placing=false;placementMessage='Building placed.'}};$('reject-placement').onclick=()=>{preview=null;placing=false;cancel(s);placementMessage='Construction cancelled.'};setInterval(()=>step(s,.05),50);draw();""")
+          edit('client/index.html','<canvas id=field','<section id="placement-confirm" hidden><span id="placement-reason"></span><button id="reject-placement" aria-label="Cancel placement">✕</button><button id="approve-placement" aria-label="Confirm placement">✓</button></section><canvas id=field')
+          with (root/'client/hud.css').open('a') as f:f.write('\n#placement-confirm{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);z-index:8;background:#172026;padding:6px;border:1px solid #8b9b8b;border-radius:6px;display:flex;gap:8px;align-items:center}#placement-confirm[hidden]{display:none}#placement-confirm button{min-width:44px;min-height:44px;font-size:22px}#reject-placement{background:#923b3b}#approve-placement{background:#287d40}#approve-placement:disabled{opacity:.4}\n')
+          with (root/'tests/mission.test.mjs').open('a') as f:f.write("\ntest('main plant can be placed in unscouted terrain without nearby troops',()=>{const s=create();s.queue={type:'main',left:0};assert.ok(!s.visible.has(cell(900,100)));assert.ok(place(s,900,100));});\n")
+          PY
       - name: Validate bundled mobile controls
         run: |
           node --check "$GAME_ROOT/mobile/touch.mjs"
@@ -98,7 +120,7 @@ jobs:
               s = s.replace('"' + asset + '"', '"' + asset + '?v=' + version + '"')
           p.write_text(s)
           p = Path('site/dashboard/index.html')
-          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3.3')
+          s = p.read_text().replace('Build 0.0.3','Control Overhaul Revision 3.4')
           s = s.replace('Eleven simulation tests passed. Chromium launches but navigation is blocked by administrator policy. Phase 1–5 work started; no phase certified complete.', '57 regression tests and HUD checks are required before publication.')
           s = s.replace('<script type="module" src="../mobile/navigation.mjs"></script>', '<script type="module" src="../navigation.mjs?v=' + version + '"></script>')
           s = s.replace("<a href='../client/'>Launch game</a>", '')
@@ -142,7 +164,9 @@ jobs:
                   assert page.evaluate('!!battle().units.find(u=>u.id===20).goal')
                   page.evaluate("battle().queue={type:'main',left:0}; window.resumePlacement()")
                   tap(900,100)
-                  assert page.evaluate("placementMessage().includes('placement suspended')")
+                  assert page.locator('#placement-confirm').is_visible()
+                  assert page.locator('#approve-placement').is_enabled()
+                  page.evaluate('window.suspendPlacement()')
                   tap(210,390)
                   assert page.evaluate('window.selection().length===1 && !!battle().queue')
                   if touch:
@@ -211,7 +235,9 @@ jobs:
                   page.evaluate("battle().queue={type:'main',left:0}; resumePlacement()")
                   assert page.evaluate('selection().length===0')
                   tap(900,100)
-                  assert page.evaluate("placementMessage().includes('placement suspended')")
+                  assert page.locator('#placement-confirm').is_visible()
+                  assert page.locator('#approve-placement').is_enabled()
+                  page.evaluate('window.suspendPlacement()')
                   tap(210,390)
                   assert page.evaluate('selection().length===1 && !!battle().queue')
                   print('Construction deselection PASS', 'touch' if touch else 'mouse',flush=True)
